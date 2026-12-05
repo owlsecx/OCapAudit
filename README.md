@@ -1,59 +1,166 @@
-# 🦉 OCapAudit
+<h1 align="center">🦉 OCapAudit</h1>
+
+<p align="center"><b>Linux File Capabilities &amp; SetUID Auditor</b><br/>
+getcap · VFS xattr · setuid/setgid · ambient caps · mounts · CWE · MITRE T1548</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0c10?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/License-Proprietary-orange?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Part%20of-OwlSec%20Toolkit-7b5ea7?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Version-1.0.0-cyan?style=flat-square"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OHarden-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python%203-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
-> **OCapAudit** — Linux File Capabilities & SetUID Auditor
+<p align="center">
+  <a href="https://github.com/owlsecx/OCapAudit/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://owlsec.org"><b>owlsec.org</b></a>
+</p>
 
 ---
 
-> ⚠️ **AUTHORISED USE ONLY** — Use only on systems you own or have explicit written permission to test. Unauthorised use is illegal.
+> ⚠️ **AUTHORISED USE ONLY** — Audit only systems you own or are authorised to assess. OCapAudit is read-only. Unauthorised use is illegal.
 
 ---
 
 ## 📌 Overview
 
-OCapAudit is a Linux file-capabilities and SetUID/SetGID auditor that works both live and offline against a mounted image, chroot or disk via --root. It reads the security.capability xattr natively with a hand-written decoder for VFS cap v1/v2/v3 and enumerates setuid binaries, applying rules for dangerous capabilities on writable binaries, GTFOBins-style risks and missing nosuid mounts. It is strictly read-only — remediation commands are only printed, never executed — and maps findings to CWE and MITRE ATT&CK T1548.
+> 🔓 **OCapAudit is fully open source.** The complete source code is published in this
+> repository under the GNU GPL-3.0. Nothing is hidden: read it, build it, audit it.
+
+OCapAudit finds the Linux privilege-escalation surface that `ls -l` misses:
+file capabilities set via VFS xattr (`getcap`), setuid/setgid binaries,
+ambient/inherited capabilities on running processes, and mount options that
+neutralise (or fail to neutralise) them. It evaluates each against a rule set
+mapped to CWE and MITRE **T1548**, grades the exposure, and prints remediation.
+
+---
+
+## 💭 Why I built this
+
+`setuid` is the obvious half of the Linux privesc surface; file capabilities are
+the half everyone forgets. A binary with `cap_setuid+ep` is as dangerous as a
+setuid-root one, but it doesn't show up as `rwsr-xr-x` — you have to go looking
+with `getcap`. I wanted one auditor that enumerates both, knows which individual
+capabilities are actually dangerous (and why), checks whether `nosuid` mounts
+defang them, and ranks the findings — so the privesc review is one command, not
+a scavenger hunt. That is OCapAudit.
 
 ---
 
 ## ✨ Features
 
-- Live and offline (--root image/chroot) capability and setuid/setgid scanning
-- Native security.capability xattr reader decoding VFS cap v1/v2/v3
-- getcap -r output parsing plus optional getcap fallback
-- Rules for dangerous caps on writable binaries, setuid scripts and GTFOBins risks
-- fstab/mountinfo nosuid analysis and live process ambient/inheritable cap audit
-- Baseline snapshots with drift diff and export TXT/MD/JSON/CSV/SARIF
+- **File capabilities** via `getcap` and direct VFS `security.capability` xattr decode
+- **setuid / setgid** binary discovery and classification
+- **Ambient / inherited** capabilities on live processes
+- **Mount / fstab** analysis (`nosuid` coverage)
+- Rule evaluation with a per-capability **capability lore** catalogue
+- CWE + MITRE **T1548** mapping, weighted grade, remediation and top actions
+- `--demo` self-test; exports TXT / JSON / CSV / SARIF; interactive menu + CLI
 
 ---
 
 ## ⚙️ Requirements
 
 - **Linux**
-- **No Python installation needed** — runs as a standalone executable
+- Python 3.8+ (standard library only)
+
+---
+
+## 📥 Install / Download
+
+**Prebuilt Linux x86-64 binary** — download `OCapAudit` from the
+[v1.0 release](https://github.com/owlsecx/OCapAudit/releases/tag/v1.0):
+
+```bash
+chmod +x OCapAudit
+./OCapAudit
+```
+
+**From source:**
+
+```bash
+git clone https://github.com/owlsecx/OCapAudit.git
+cd OCapAudit
+python3 -m ocapaudit --help
+```
 
 ---
 
 ## 🚀 Usage
 
 ```bash
-./OCapAudit --scan
-./OCapAudit --root /mnt/image --scan --format json -o report.json --fail-on high
-./OCapAudit --caps-only --path /usr/bin
-./OCapAudit --help
+OCapAudit                                 # interactive menu
+OCapAudit --demo                          # self-test with synthetic files
+OCapAudit --scan /                        # audit the live filesystem
+OCapAudit --scan / --format sarif -o caps.sarif
+OCapAudit --list-rules
 ```
+
+Run `python3 -m ocapaudit` with no arguments for the interactive menu where available. `--help` lists every option.
+
+---
+
+## 🗂️ Project layout
+
+```
+LICENSE
+README.md
+pyproject.toml
+.gitignore
+ocapaudit/
+ocapaudit/__init__.py
+ocapaudit/__main__.py
+ocapaudit/ansi.py
+ocapaudit/app.py
+ocapaudit/capabilities.py
+ocapaudit/classify.py
+ocapaudit/cli.py
+ocapaudit/configuration.py
+ocapaudit/demo.py
+ocapaudit/entry.py
+ocapaudit/findings.py
+ocapaudit/fstab.py
+ocapaudit/getcap.py
+ocapaudit/live_audit.py
+ocapaudit/menu.py
+ocapaudit/modules.py
+ocapaudit/reference.py
+ocapaudit/rendering.py
+ocapaudit/rule_evaluation.py
+ocapaudit/ruleset.py
+ocapaudit/save.py
+ocapaudit/severity_model.py
+ocapaudit/ui.py
+ocapaudit/walker.py
+ocapaudit/xattr.py
+```
+
+---
+
+## 🔍 Transparency
+
+OCapAudit is fully open source: the complete code is in this repository, so you can read
+exactly what it does. **No telemetry, no analytics, no licence check-in.** Verify it
+yourself — read the source.
+
+Release signing, GPL compliance and vulnerability reporting:
+[**TRUST.md**](https://github.com/owlsecx/owl-os/blob/main/TRUST.md)
+
+---
+
+## 🤝 Feedback
+
+Found a bug or have an idea? Open an
+[issue](https://github.com/owlsecx/OCapAudit/issues). Pull requests are welcome.
 
 ---
 
 ## 📦 Part of OwlSec Toolkit
 
-This tool is part of the **OwlSec** suite — a collection of 275+ security and privacy tools.
+OCapAudit is part of the **OwlSec Toolkit**: 275+ original security and privacy tools,
+shipped in [Owl OS](https://github.com/owlsecx/owl-os).
 
 🔗 [owlsec.org](https://owlsec.org)
 
@@ -61,31 +168,6 @@ This tool is part of the **OwlSec** suite — a collection of 275+ security and 
 
 ## ©️ License
 
-Proprietary — © 2026 Owlsec LLC. All rights reserved.
+© 2026 Khaled.s.Haddad / Owlsec LLC
 
-*Tools are distributed as pre-built executables. Source code is proprietary.*
-
----
-
-## 🔍 Verification & Transparency
-
-This tool is closed-source. These files let you see exactly what is inside it,
-without the source:
-
-- [`SBOM.cdx.json`](SBOM.cdx.json) — CycloneDX inventory: SHA-256 of this
-  binary, bundled CPython version, and every bundled library with its exact
-  version and license. Feed it to Grype, Trivy or Dependency-Track to audit
-  our dependencies for CVEs yourself.
-- [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) — the full license text
-  of every third-party component, extracted from this binary.
-
-**No telemetry, no analytics, no licence check-in.** This tool does not phone
-home. Verify that claim yourself:
-
-```bash
-sudo strace -f -e trace=network ./OCapAudit --help   # watch every network call
-firejail --net=none ./OCapAudit --help               # deny the network entirely
-```
-
-Release signing, GPL compliance and vulnerability reporting:
-[**TRUST.md**](https://github.com/owlsecx/owl-os/blob/main/TRUST.md)
+Released under the [GNU General Public License v3.0](LICENSE).
