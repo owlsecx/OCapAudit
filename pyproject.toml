@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ocapaudit"
-version = "1.0.1"
+version = "1.0"
 description = "Linux file capabilities & setuid/setgid auditor (getcap/xattr, CWE, MITRE T1548)"
 readme = "README.md"
 requires-python = ">=3.8"
