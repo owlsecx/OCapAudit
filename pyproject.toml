@@ -15,7 +15,7 @@ authors = [{ name = "khaled.s.haddad" }]
 Homepage = "https://owlsec.org"
 
 [project.scripts]
-OCapAudit = "ocapaudit.entry_point:main"
+OCapAudit = "ocapaudit.entry:main"
 
 [tool.setuptools]
 packages = ["ocapaudit"]
