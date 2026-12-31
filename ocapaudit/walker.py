@@ -6,7 +6,7 @@ import sys
 import time
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
-from . import __version__
+from .identity import __version__
 from .configuration import CONFIG
 from .classify import classify_file
 from .findings import reset_findings
@@ -148,6 +148,7 @@ def scan_paths(paths: List[str], *, caps_only: bool = False, setuid_only: bool =
     xattr_supported = hasattr(os, "getxattr")
     getcap_cache: Dict[str, Dict[str, Any]] = {}
     tried_getcap = False
+    walked: Set[str] = set()
 
     for path, st in walk_tree(paths, follow_symlinks=follow_symlinks,
                               one_filesystem=one_filesystem, max_files=max_files,
@@ -166,6 +167,7 @@ def scan_paths(paths: List[str], *, caps_only: bool = False, setuid_only: bool =
         if not setuid_only:
             if path in cap_index:
                 caps_rec = cap_index[path]
+                walked.add(path)
             elif xattr_supported:
                 caps_rec, status = read_cap_xattr(path, follow=False)
                 if status == "ok":
@@ -204,6 +206,13 @@ def scan_paths(paths: List[str], *, caps_only: bool = False, setuid_only: bool =
     if progress:
         sys.stderr.write("\r" + " " * 60 + "\r")
         sys.stderr.flush()
+
+    if not setuid_only:
+        # entries of a dump whose files are not here: judged by path and capabilities
+        for path, rec in (preloaded_caps or {}).items():
+            if path not in walked:
+                stats.caps_found += 1
+                findings.extend(evaluate_caps(path, classify_file(""), rec))
 
     stats.finished = time.time()
     return {

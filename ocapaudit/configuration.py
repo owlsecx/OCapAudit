@@ -20,6 +20,7 @@ _DEFAULT_PATHS = ["/usr", "/bin", "/sbin", "/opt", "/lib", "/lib64",
 
 
 _DEFAULT_CONFIG: Dict[str, Any] = {
+    "accept_file":      "",
     "scan_paths":       ",".join(["/usr", "/bin", "/sbin", "/opt"]),
     "exclude":          "/proc,/sys,/dev,/run,/var/lib/docker/overlay2",
     "follow_symlinks":  False,

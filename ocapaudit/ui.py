@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from . import app as ui
-from . import __author__, __version__, __website__
+from .identity import __author__, __version__, __website__
 from .ansi import C, _strip_ansi, color, terminal_width
 
 def banner() -> None:

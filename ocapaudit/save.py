@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .html_report import report_to_html
 import json
 import subprocess
 import sys
@@ -7,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import __version__
+from .identity import __version__
 from .ansi import C, color
 from .configuration import CONFIG, _APP_DIR, _BASELINE_DIR
 from .walker import sort_findings, summarise
@@ -93,12 +94,13 @@ def offer_export(report: Dict[str, Any], label: str = "") -> None:
     print(f"  {color('[3]', C.GREEN)}  JSON")
     print(f"  {color('[4]', C.GREEN)}  CSV")
     print(f"  {color('[5]', C.GREEN)}  SARIF 2.1.0")
+    print(f"  {color('[6]', C.GREEN)}  HTML")
     fmt = input(color("  [»] Format [1]: ", C.CYAN)).strip() or "1"
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     base = f"ocapaudit-{label or 'report'}-{ts}"
     mapping = {"1": ("txt", report_to_txt), "2": ("md", report_to_md),
                "3": ("json", report_to_json), "4": ("csv", report_to_csv),
-               "5": ("sarif.json", report_to_sarif)}
+               "5": ("sarif.json", report_to_sarif), "6": ("html", report_to_html)}
     ext, fn = mapping.get(fmt, mapping["1"])
     offer_save(fn(report), base + "." + ext if not ext.startswith(".") else base + "." + ext.split(".", 1)[-1]
                if False else (base + "." + ext), ask_first=False)

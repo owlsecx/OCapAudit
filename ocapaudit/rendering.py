@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from .accepted import accepted_text
+from .html_report import report_to_html
 import csv
 import io
 import json
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import __author__, __version__, __website__
+from .identity import __author__, __version__, __website__
 from .ansi import C, color
 from .walker import filter_findings, summarise
 from .capabilities import DANGEROUS_CAPS
@@ -132,6 +134,7 @@ def render_report(report: Dict[str, Any], *, min_severity: str = "info",
         render_capabilities(report)
         render_setuid(report)
     print()
+    print(accepted_text(report), end="")
 
 
 def report_to_txt(report: Dict[str, Any]) -> str:
@@ -175,7 +178,7 @@ def report_to_txt(report: Dict[str, Any]) -> str:
                       f"{it.get('uid')}:{it.get('gid')}\n")
     buf.write("\n" + "=" * 70 + "\n")
     buf.write("Remediation commands above are ADVISORY ONLY — OCapAudit never applies them.\n")
-    return buf.getvalue()
+    return buf.getvalue() + accepted_text(report)
 
 
 def report_to_md(report: Dict[str, Any]) -> str:
@@ -223,7 +226,7 @@ def report_to_md(report: Dict[str, Any]) -> str:
                       f"{it.get('uid')}:{it.get('gid')} |\n")
         buf.write("\n")
     buf.write("---\n_OCapAudit is read-only; remediation commands are never applied._\n")
-    return buf.getvalue()
+    return buf.getvalue() + accepted_text(report, "md")
 
 
 def _jsonable(obj: Any) -> Any:
@@ -328,6 +331,7 @@ _EXPORTERS = {
     "json":  ("json", report_to_json),
     "csv":   ("csv",  report_to_csv),
     "sarif": ("sarif.json", report_to_sarif),
+    "html":  ("html", report_to_html),
 }
 
 

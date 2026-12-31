@@ -4,17 +4,17 @@
 getcap · VFS xattr · setuid/setgid · ambient caps · mounts · CWE · MITRE T1548</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000" alt="Platform Linux"/>
-  <img src="https://img.shields.io/badge/Category-OHarden-0a0a0a?style=flat-square&labelColor=b30000" alt="Category OHarden"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000" alt="License GPL-3.0-only"/>
-  <img src="https://img.shields.io/badge/Python%203-0a0a0a?style=flat-square&labelColor=b30000" alt="Python 3"/>
-  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000" alt="Deps stdlib only"/>
-  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000" alt="OwlSec Toolkit"/>
-  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000" alt="Version 1.0"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OHarden-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python%203-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/OCapAudit/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://github.com/owlsecx/OCapAudit/releases/tag/v2.0.0"><b>⬇️ Download v2.0.0</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
@@ -57,7 +57,10 @@ a scavenger hunt. That is OCapAudit.
 - **Mount / fstab** analysis (`nosuid` coverage)
 - Rule evaluation with a per-capability **capability lore** catalogue
 - CWE + MITRE **T1548** mapping, weighted grade, remediation and top actions
-- `--demo` self-test; exports TXT / JSON / CSV / SARIF; interactive menu + CLI
+- `--demo` self-test; exports HTML / TXT / JSON / CSV / SARIF; interactive menu + CLI
+- **Accepted findings** — a JSON list with reason and end date keeps known exceptions out of the score
+- **Comparison** — what is new and what was resolved since an earlier report
+- **No false A** — a dump without any file capability is refused instead of graded
 
 ---
 
@@ -71,7 +74,7 @@ a scavenger hunt. That is OCapAudit.
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `OCapAudit` from the
-[v1.0 release](https://github.com/owlsecx/OCapAudit/releases/tag/v1.0):
+[v2.0.0 release](https://github.com/owlsecx/OCapAudit/releases/tag/v2.0.0):
 
 ```bash
 chmod +x OCapAudit
@@ -93,10 +96,29 @@ python3 -m ocapaudit --help
 ```bash
 OCapAudit                                 # interactive menu
 OCapAudit --demo                          # self-test with synthetic files
-OCapAudit --scan /                        # audit the live filesystem
-OCapAudit --scan / --format sarif -o caps.sarif
+OCapAudit --scan                          # audit the live filesystem
+OCapAudit --scan --format sarif -o caps.sarif
 OCapAudit --list-rules
+OCapAudit --root ./image -o report.html            # the file name decides the format
+OCapAudit --root ./image --accept accepted.json    # known exceptions, see below
+OCapAudit --getcap-file caps.txt          # judge a getcap -r dump of another machine
+OCapAudit --compare old.json new.json -o diff.html # two saved reports
 ```
+
+Exit codes: `0` done, `1` error or nothing to grade, `2` the
+`--fail-on` level was reached (with a comparison: by a new finding), `3` the self-test failed
+or `--diff --fail-on-regression` found a regression.
+
+### Accepted findings
+
+```json
+[
+  {"rule": "CAP-SETUID-EQUIV", "where": "*", "reason": "decided by the team", "expires": "2027-06-30"}
+]
+```
+
+`where` is compared with the file, `file:line`, the target and the evidence of a finding and may
+use `*` and `?`; `expires` is optional. Accepted findings leave the score but stay listed.
 
 Run `python3 -m ocapaudit` with no arguments for the interactive menu where available. `--help` lists every option.
 
@@ -134,6 +156,13 @@ ocapaudit/save.py
 ocapaudit/severity_model.py
 ocapaudit/ui.py
 ocapaudit/walker.py
+ocapaudit/accepted.py
+ocapaudit/compare.py
+ocapaudit/html_report.py
+ocapaudit/htmlkit.py
+ocapaudit/identity.py
+ocapaudit/interrupt.py
+ocapaudit/view.py
 ocapaudit/xattr.py
 ```
 

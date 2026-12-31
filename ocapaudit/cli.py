@@ -1,5 +1,13 @@
 from __future__ import annotations
 
+from .compare import show_diff
+from .compare import read_report
+from .compare import compare_reports
+from .accepted import apply_accepted
+from .accepted import load_accepted
+from .ansi import _strip_ansi
+import io
+import contextlib
 import argparse
 import json
 import os
@@ -8,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import app as ui
-from . import __version__
+from .identity import __version__
 from .app import __edition__, set_no_color
 from .configuration import CONFIG
 from .demo import run_demo
@@ -37,6 +45,8 @@ _EPILOG = """examples:
   OCapAudit --demo                                 self-test (exit 3 on miss)
   OCapAudit --decode 0x02000001...                 decode an xattr blob
   OCapAudit --getcap-file caps.txt --root /mnt     parse a getcap dump
+  OCapAudit --scan -o report.html --accept accepted.json
+  OCapAudit --compare old.json new.json            what is new, what was resolved
   OCapAudit --mounts                               nosuid check only
   OCapAudit --processes                            live ambient/inh audit
 """
@@ -123,6 +133,8 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--format", choices=list(_EXPORTERS),
                         help="report format for -o / stdout")
     parser.add_argument("-o", "--output", help="write report to file")
+    parser.add_argument("--accept", metavar="FILE", help="JSON list of accepted findings (see the README)")
+    parser.add_argument("--compare", nargs=2, metavar=("OLD.json", "NEW.json"), help="compare two saved reports")
     parser.add_argument("--json", action="store_true",
                         help="shorthand for --format json")
     parser.add_argument("--list-rules", action="store_true",
@@ -185,8 +197,24 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     if args.min_severity:
         CONFIG["min_severity"] = args.min_severity
 
-    fmt = "json" if args.json else (args.format or None)
+    by_name = Path(args.output).suffix.lower().lstrip(".") if args.output else ""
+    fmt = "json" if args.json else (args.format or (by_name if by_name in _EXPORTERS else None))
     min_sev = args.min_severity or CONFIG.get("min_severity", "info")
+
+    if args.compare:
+        try:
+            diff = compare_reports(*(read_report(p) for p in args.compare))
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+        return show_diff(diff, fmt or "txt", args.output, args.fail_on or "none", _write_out)
+    accepted = []
+    if args.accept or CONFIG.get("accept_file"):
+        try:
+            accepted = load_accepted(args.accept or CONFIG["accept_file"])
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
 
     # ── trivial one-shots ──
     if args.list_rules:
@@ -219,7 +247,12 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         return _write_out(text + "\n", args.output)
 
     if args.demo:
-        return run_demo(keep=bool(args.keep_demo))
+        if not args.output:
+            return run_demo(keep=bool(args.keep_demo))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = run_demo(keep=bool(args.keep_demo))
+        return _write_out(_strip_ansi(buf.getvalue()), args.output) or rc
 
     # ── mounts / processes only ──
     if args.mounts and not args.scan and not args.caps_only and not args.setuid_only:
@@ -246,7 +279,13 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         parser.print_help()
         return 0
 
-    paths = _resolve_scan_paths(args)
+    # a dump alone is judged by itself, this machine is not scanned for it
+    dump_only = bool(args.getcap_file or args.xattr_dump) and not (args.path or args.root or args.scan)
+    paths = [] if dump_only else _resolve_scan_paths(args)
+    missing = [p for p in args.path or [] if not any(os.path.exists(q) for q in paths if q.endswith(p.rstrip("/")))]
+    if missing or (args.root and not os.path.isdir(os.path.expanduser(args.root))):
+        print(f"[ERROR] not found: {', '.join(missing) or args.root}", file=sys.stderr)
+        return 1
     preloaded: Dict[str, Dict[str, Any]] = {}
     if args.getcap_file:
         try:
@@ -263,8 +302,12 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         except OSError as e:
             print(f"[ERROR] {e}", file=sys.stderr); return 1
 
-    if not args.quiet:
-        info(f"OCapAudit {__version__} — scanning {', '.join(paths)}")
+    dumps = [p for p in (args.getcap_file, args.xattr_dump) if p]
+    if dumps and not preloaded:
+        print(f"[ERROR] not graded: {', '.join(dumps)} (no file capability in it)", file=sys.stderr)
+        return 1
+    if not args.quiet and not fmt and not args.output:
+        info(f"OCapAudit {__version__} — scanning {', '.join(paths or dumps)}")
 
     rep = scan_paths(
         paths,
@@ -282,10 +325,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     root_for_mounts = args.root or ("/" if not args.root else args.root)
     rep = enrich_report(
         rep,
-        check_mounts=not args.no_mounts and not args.caps_only and not args.setuid_only,
+        check_mounts=not dump_only and not args.no_mounts and not args.caps_only and not args.setuid_only,
         check_processes=bool(args.with_processes) and not args.root,
         root=root_for_mounts if args.root else "/",
     )
+
+    if dump_only:
+        rep["paths"] = dumps
+    if accepted:
+        rep = apply_accepted(rep, accepted)
 
     if args.save_baseline is not None:
         p = save_baseline(rep, args.save_baseline or None)
@@ -316,7 +364,8 @@ def _cli_emit_report(rep: Dict[str, Any], fmt: Optional[str],
     filtered = filter_findings(rep.get("findings") or [], min_sev)
     view = dict(rep)
     view["findings"] = filtered
-    view["summary"] = summarise(view)
+    view["summary"] = summarise(rep)        # hiding findings does not improve the grade
+    view["min_severity"] = min_sev
 
     rc = 0
     if fmt or args.output:
@@ -329,8 +378,8 @@ def _cli_emit_report(rep: Dict[str, Any], fmt: Optional[str],
     else:
         render_report(view, min_severity=min_sev, verbose=not args.quiet)
 
-    if args.fail_on and fail_on_hit(filtered, args.fail_on):
+    if args.fail_on and fail_on_hit(rep["findings"], args.fail_on):
         print(f"[FAIL] findings at or above '{args.fail_on}' "
-              f"(worst={worst_severity(filtered)})", file=sys.stderr)
+              f"(worst={worst_severity(rep['findings'])})", file=sys.stderr)
         return 2
     return rc

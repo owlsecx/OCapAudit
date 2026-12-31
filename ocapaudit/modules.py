@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from .compare import DIFF_FORMATS, compare_reports, read_report, render_comparison
+from .accepted import load_accepted
+from .accepted import apply_accepted
 import json
 import os
 import sys
@@ -8,7 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import app as ui
-from . import __author__, __license__, __version__, __website__
+from .identity import __author__, __license__, __version__, __website__
 from .ansi import C, color
 from .app import __edition__
 from .configuration import CONFIG, _CONFIG_FILE, _DEFAULT_CONFIG, save_config
@@ -37,6 +40,16 @@ def _ask_paths(default: Optional[str] = None) -> List[str]:
               default or CONFIG.get("scan_paths", "/usr,/bin,/sbin,/opt"))
     paths = [p.strip() for p in raw.split(",") if p.strip()]
     return [os.path.abspath(os.path.expanduser(p)) for p in paths]
+
+
+def _without_accepted(rep: Dict[str, Any]) -> Dict[str, Any]:
+    """Leave out what the list of the settings accepts."""
+    if CONFIG.get("accept_file"):
+        try:
+            rep = apply_accepted(rep, load_accepted(CONFIG["accept_file"]))
+        except (OSError, ValueError) as e:
+            err("Accepted list not used: " + str(e))
+    return dict(rep, min_severity=CONFIG.get("min_severity", "info"))
 
 
 def _do_scan(paths: List[str], *, caps_only: bool = False, setuid_only: bool = False,
@@ -81,6 +94,7 @@ def module_full_scan() -> None:
         err("No paths."); return
     procs = confirm("Also audit live process ambient/inheritable caps?", default=False)
     rep = _do_scan(paths, check_mounts=True, check_processes=procs)
+    rep = _without_accepted(rep)
     _remember(rep)
     render_report(rep, min_severity=CONFIG.get("min_severity", "info"))
     offer_export(rep, label="full")
@@ -93,6 +107,7 @@ def module_caps_only() -> None:
     if not paths:
         err("No paths."); return
     rep = _do_scan(paths, caps_only=True, check_mounts=False, check_processes=False)
+    rep = _without_accepted(rep)
     _remember(rep)
     render_report(rep, min_severity=CONFIG.get("min_severity", "info"))
     offer_export(rep, label="caps")
@@ -104,6 +119,7 @@ def module_setuid_only() -> None:
     if not paths:
         err("No paths."); return
     rep = _do_scan(paths, setuid_only=True, check_mounts=False, check_processes=False)
+    rep = _without_accepted(rep)
     _remember(rep)
     render_report(rep, min_severity=CONFIG.get("min_severity", "info"))
     offer_export(rep, label="setuid")
@@ -143,6 +159,7 @@ def module_offline_image() -> None:
             check_mounts=True, check_processes=False, root=root,
         ),
     )
+    rep = _without_accepted(rep)
     _remember(rep)
     render_report(rep, min_severity=CONFIG.get("min_severity", "info"))
     offer_export(rep, label="offline")
@@ -159,6 +176,7 @@ def module_single_path() -> None:
     else:
         rep = scan_single_path(p)
         rep["summary"] = summarise(rep)
+    rep = _without_accepted(rep)
     _remember(rep)
     render_report(rep, min_severity="info", verbose=True)
     offer_export(rep, label="path")
@@ -174,6 +192,7 @@ def module_mounts() -> None:
         "capabilities": {}, "setuid": [], "stats": {"files": 0},
     }
     rep["summary"] = summarise(rep)
+    rep = _without_accepted(rep)
     _remember(rep)
     render_findings(rep, min_severity="info")
     if not findings:
@@ -191,6 +210,7 @@ def module_processes() -> None:
         "capabilities": {}, "setuid": [], "stats": {"files": 0},
     }
     rep["summary"] = summarise(rep)
+    rep = _without_accepted(rep)
     _remember(rep)
     render_findings(rep, min_severity="info")
     if not findings:
@@ -343,6 +363,23 @@ def module_export_last() -> None:
     render_summary(rep)
     offer_export(rep, label="last")
     offer_clipboard(report_to_txt(rep))
+
+
+def module_compare() -> None:
+    print_header("Compare two reports")
+    info("Two JSON reports of OCapAudit; a line that only moved is no difference.")
+    old = ask("Older report")
+    new = ask("Newer report") if old else ""
+    if not new:
+        err("No path entered.")
+        return
+    try:
+        diff = compare_reports(read_report(old), read_report(new))
+    except (OSError, ValueError) as e:
+        err(str(e))
+        return
+    render_comparison(diff)
+    offer_save(DIFF_FORMATS["html"](diff), "ocapaudit-comparison.html")
 
 
 def module_settings() -> None:
